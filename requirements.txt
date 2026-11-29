@@ -1,0 +1,11 @@
+pandas
+numpy
+scikit-learn
+lightgbm
+streamlit
+joblib
+jupyterlab
+ipykernel
+matplotlib
+seaborn
+tqdm
