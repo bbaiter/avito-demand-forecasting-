@@ -33,6 +33,11 @@ class AvitoFeatureBuilder:
         
         self.median_price_cat = None
         self.median_price_parent_cat = None
+        
+        self.user_ad_count = None
+        self.user_mean_price = None
+        self.user_cat_count = None
+        
         self.feature_names = []
 
     def _fit_text(self, texts: pd.Series):
@@ -59,7 +64,6 @@ class AvitoFeatureBuilder:
             with open("temp_fasttext.bin", "rb") as f:
                 state["w2v_model_bytes"] = f.read()
             del state["w2v_model"]
-            
             if os.path.exists("temp_fasttext.bin"):
                 os.remove("temp_fasttext.bin")
         return state
@@ -72,16 +76,20 @@ class AvitoFeatureBuilder:
             state["w2v_model"] = fasttext.load_model("temp_fasttext.bin")
             if os.path.exists("temp_fasttext.bin"):
                 os.remove("temp_fasttext.bin")
-        
         self.__dict__.update(state)
 
     def fit(self, train_df: pd.DataFrame):
         texts = _combine_text(train_df)
         self._fit_text(texts)
         
-        print("Calculating price statistics...")
+        print("Calculating price and user statistics...")
         self.median_price_cat = train_df.groupby("category_name")["price"].median().to_dict()
         self.median_price_parent_cat = train_df.groupby("parent_category_name")["price"].median().to_dict()
+        
+        # Считаем User-фичи
+        self.user_ad_count = train_df.groupby("user_id")["item_id"].count().to_dict()
+        self.user_mean_price = train_df.groupby("user_id")["price"].mean().to_dict()
+        self.user_cat_count = train_df.groupby("user_id")["category_name"].nunique().to_dict()
         
         sample = self.transform(train_df.head(5))
         self.feature_names = list(sample.columns)
@@ -90,6 +98,7 @@ class AvitoFeatureBuilder:
     def transform(self, df: pd.DataFrame) -> pd.DataFrame:
         out = pd.DataFrame(index=df.index)
         
+        # Числовые признаки
         out["price_log"] = np.log1p(df["price"].fillna(0))
         out["price_is_missing"] = df["price"].isna().astype(int)
         out["desc_is_missing"] = df["description"].isna().astype(int)
@@ -111,16 +120,21 @@ class AvitoFeatureBuilder:
 
         med_cat = df["category_name"].map(self.median_price_cat)
         med_parent = df["parent_category_name"].map(self.median_price_parent_cat)
-        
         out["price_to_median_cat"] = df["price"] / med_cat.replace(0, np.nan)
         out["price_to_median_parent"] = df["price"] / med_parent.replace(0, np.nan)
+
+
+        out["user_ad_count"] = df["user_id"].map(self.user_ad_count).fillna(1)
+        
+        mapped_mean_price = df["user_id"].map(self.user_mean_price)
+        out["user_mean_price_log"] = np.log1p(mapped_mean_price.fillna(df["price"].fillna(0)))
+        
+        out["user_cat_count"] = df["user_id"].map(self.user_cat_count).fillna(1)
 
         for col in CATEGORICAL_COLS:
             out[col] = df[col].astype(str).replace("nan", "__missing__").astype("category")
 
-
         texts = _combine_text(df)
-        
         word_svd = self.svd_word.transform(self.tfidf_word.transform(texts))
         char_svd = self.svd_char.transform(self.tfidf_char.transform(texts))
         text_df = pd.DataFrame(
@@ -129,10 +143,8 @@ class AvitoFeatureBuilder:
             index=df.index,
         )
         
-        # Word2Vec (fastText) - БЫСТРАЯ ВЕРСИЯ
         print("Extracting fastText features...")
         w2v_feats = np.zeros((len(texts), 100))
-        
         for i, t in enumerate(tqdm(texts, desc="W2V Extraction")):
             if t.strip():
                 w2v_feats[i] = self.w2v_model.get_sentence_vector(t)
