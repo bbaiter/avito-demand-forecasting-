@@ -46,5 +46,5 @@ markdown
     streamlit run app.py
 
 ![Демонстрация работы](screenshots/high_demand.png)
-![Демонстрация работы](screenshots/low_demand.png)
+
 
