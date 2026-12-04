@@ -26,6 +26,9 @@ markdown
 - `src/features.py` — пайплайн генерации фичей (TF-IDF, fastText, агрегаты).
 - `src/train.py` — обучение финальной модели LightGBM.
 - `src/smoke_test.py` — быстрый тест пайплайна на 50к строк.
+- `app.py` — Streamlit демонстрация работы модели.
+- `screenshots/` — Демонстрация работы streamlit визуализации. 
+
 
 ## Запуск
 1. Установка зависимостей:
@@ -36,6 +39,12 @@ markdown
     ```bash
     python3 src/smoke_test.py
 4. Полное обучение модели:
-
     ```bash
     python3 src/train.py
+5. Запуск Streamlit - демонстрации работы проекта
+    ```bash
+    streamlit run app.py
+
+![Демонстрация работы](screenshots/high_demand.png)
+![Демонстрация работы](screenshots/low_demand.png)
+
